@@ -2,12 +2,16 @@
 
 API REST em Java Spring Boot para gestão de filmes e atores, com dois profiles de execução (`default` e `prd`), documentação Swagger/OpenAPI e imagem Docker publicada no Docker Hub.
 
+## Integrante
+
+- Victor Ruiz Vieira — RM559209
+
 ## Stack
 
 - Java 17
 - Spring Boot 4.0.3
 - Spring Data JPA
-- H2 em memória (profile `default`) / PostgreSQL (profile `prd`)
+- H2 em memória (profile `default`) / MySQL 8 (profile `prd`)
 - springdoc-openapi (Swagger UI)
 - Docker
 
@@ -29,12 +33,14 @@ docker pull vruizz/movie-service:latest
 docker run --rm -p 8080:8080 vruizz/movie-service:latest
 ```
 
-### 2.2 Profile prd (PostgreSQL externo, sem criação automática de schema)
+A aplicação sobe em http://localhost:8080 com o banco H2 em memória criado automaticamente.
+
+### 2.2 Profile prd (MySQL externo, sem criação automática de banco ou tabelas)
 
 ```bash
 docker run --rm -p 8080:8080 \
   -e SPRING_PROFILES_ACTIVE=prd \
-  -e DB_URL=jdbc:postgresql://HOST:5432/NOME_DO_BANCO \
+  -e DB_URL="jdbc:mysql://HOST:3306/NOME_DO_BANCO?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
   -e DB_USER=usuario \
   -e DB_PASSWORD=senha \
   vruizz/movie-service:latest
@@ -42,36 +48,56 @@ docker run --rm -p 8080:8080 \
 
 No Windows PowerShell, use crase (`` ` ``) no lugar de `\`.
 
-Quando o PostgreSQL estiver no host e a aplicação em container, use `host.docker.internal` como HOST.
+Quando o MySQL estiver no host e a aplicação em container, use `host.docker.internal` como HOST.
+
+No profile `prd` a aplicação **não cria** o banco nem as tabelas: o schema precisa existir previamente (ver seção 3.1).
 
 ## 3. Variáveis de ambiente
 
 | Variável | Obrigatória | Descrição | Exemplo |
 |---|---|---|---|
 | `SPRING_PROFILES_ACTIVE` | Não (default: `default`) | Profile Spring ativo | `prd` |
-| `DB_URL` | Sim no profile `prd` | JDBC URL do PostgreSQL | `jdbc:postgresql://db:5432/movies` |
-| `DB_USER` | Sim no profile `prd` | Usuário do banco | `postgres` |
-| `DB_PASSWORD` | Sim no profile `prd` | Senha do banco | `postgres` |
+| `DB_URL` | Sim no profile `prd` | JDBC URL do MySQL | `jdbc:mysql://host.docker.internal:3306/movies?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC` |
+| `DB_USER` | Sim no profile `prd` | Usuário do banco | `root` |
+| `DB_PASSWORD` | Sim no profile `prd` | Senha do banco | `root_pwd` |
 
-No profile `prd`, a aplicação **não cria** o banco nem as tabelas — o schema deve existir previamente.
+No profile `default` nenhuma variável de ambiente é necessária.
 
-### 3.1 Schema esperado no profile prd
+### 3.1 Preparação do banco para o profile prd
+
+Suba um MySQL e crie o banco e as tabelas antes de executar a aplicação:
+
+```bash
+docker run -d --name mysql-movies \
+  -e MYSQL_ROOT_PASSWORD=root_pwd \
+  -e MYSQL_DATABASE=movies \
+  -p 3306:3306 \
+  mysql:8.0
+```
 
 ```sql
 CREATE TABLE movies (
-  id bigserial PRIMARY KEY,
-  name varchar(100) NOT NULL,
-  genre varchar(50) NOT NULL,
-  release_year integer NOT NULL,
-  rating double precision
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  name VARCHAR(100) NOT NULL,
+  genre VARCHAR(50) NOT NULL,
+  release_year INT NOT NULL,
+  rating DOUBLE,
+  PRIMARY KEY (id)
 );
 
 CREATE TABLE actors (
-  id bigserial PRIMARY KEY,
-  name varchar(100) NOT NULL,
-  birth_year integer,
-  nationality varchar(50)
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  name VARCHAR(100) NOT NULL,
+  birth_year INT,
+  nationality VARCHAR(50),
+  PRIMARY KEY (id)
 );
+```
+
+Exemplo aplicando o schema pelo container do MySQL:
+
+```bash
+docker exec -i mysql-movies mysql -uroot -proot_pwd movies < schema.sql
 ```
 
 ## 4. Swagger / OpenAPI
