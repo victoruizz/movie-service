@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.github.mortari17.movies_service.model.Movie;
 import com.github.mortari17.movies_service.repository.MovieRepository;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/movie")
 public class MovieController {
@@ -29,8 +31,14 @@ public class MovieController {
         return ResponseEntity.ok(repository.findAll());
     }
 
+    @GetMapping("/genre/{genre}")
+    public ResponseEntity<List<Movie>> findByGenre(@PathVariable String genre) {
+        return ResponseEntity.ok(repository.findByGenreIgnoreCase(genre));
+    }
+
     @PostMapping()
-    public ResponseEntity<Movie> addMovie(@RequestBody Movie movie) {
+    public ResponseEntity<Movie> addMovie(@Valid @RequestBody Movie movie) {
+        movie.setId(null);
         return ResponseEntity.status(HttpStatus.CREATED).body(repository.save(movie));
     }
 
@@ -44,7 +52,7 @@ public class MovieController {
 
     @PutMapping("/{id}")
     public ResponseEntity<Movie> update(@PathVariable Long id,
-            @RequestBody Movie movie) {
+            @Valid @RequestBody Movie movie) {
 
         Optional<Movie> optMovie = repository.findById(id);
 
@@ -59,6 +67,9 @@ public class MovieController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteById(@PathVariable Long id) {
+        if (!repository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
         repository.deleteById(id);
         return ResponseEntity.noContent().build();
     }
