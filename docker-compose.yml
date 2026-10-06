@@ -1,0 +1,46 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: movies-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Movies_Cp2_2026"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Movies_Cp2_2026 -C -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  sqlserver-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: movies-sqlserver-init
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    volumes:
+      - ./db/schema.sql:/schema.sql:ro
+    entrypoint: ["/opt/mssql-tools18/bin/sqlcmd", "-S", "sqlserver", "-U", "sa", "-P", "Movies_Cp2_2026", "-C", "-b", "-i", "/schema.sql"]
+    restart: "no"
+
+  app:
+    profiles: ["app"]
+    build: .
+    container_name: movies-api
+    depends_on:
+      sqlserver-init:
+        condition: service_completed_successfully
+    environment:
+      DB_URL: "jdbc:sqlserver://sqlserver:1433;databaseName=movies;encrypt=true;trustServerCertificate=true"
+      DB_USER: "sa"
+      DB_PASSWORD: "Movies_Cp2_2026"
+    ports:
+      - "8080:8080"
+
+volumes:
+  sqlserver-data:
