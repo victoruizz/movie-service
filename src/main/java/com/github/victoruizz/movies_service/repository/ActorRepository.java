@@ -1,8 +1,8 @@
-package com.github.mortari17.movies_service.repository;
+package com.github.victoruizz.movies_service.repository;
 
 import java.util.List;
 
-import com.github.mortari17.movies_service.model.Actor;
+import com.github.victoruizz.movies_service.model.Actor;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

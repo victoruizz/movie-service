@@ -1,4 +1,4 @@
-package com.github.mortari17.movies_service.controllers;
+package com.github.victoruizz.movies_service.controllers;
 
 import java.util.List;
 import java.util.Optional;
@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.github.mortari17.movies_service.model.Movie;
-import com.github.mortari17.movies_service.repository.MovieRepository;
+import com.github.victoruizz.movies_service.model.Movie;
+import com.github.victoruizz.movies_service.repository.MovieRepository;
 
 import jakarta.validation.Valid;
 

@@ -1,4 +1,4 @@
-package com.github.mortari17.movies_service.exception;
+package com.github.victoruizz.movies_service.exception;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

@@ -1,4 +1,4 @@
-package com.github.mortari17.movies_service.controllers;
+package com.github.victoruizz.movies_service.controllers;
 
 import java.util.List;
 import java.util.Optional;
@@ -8,8 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import com.github.mortari17.movies_service.model.Actor;
-import com.github.mortari17.movies_service.repository.ActorRepository;
+import com.github.victoruizz.movies_service.model.Actor;
+import com.github.victoruizz.movies_service.repository.ActorRepository;
 
 import jakarta.validation.Valid;
 

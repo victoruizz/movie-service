@@ -1,4 +1,4 @@
-package com.github.mortari17.movies_service;
+package com.github.victoruizz.movies_service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

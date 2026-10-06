@@ -1,4 +1,4 @@
-package com.github.mortari17.movies_service.model;
+package com.github.victoruizz.movies_service.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
