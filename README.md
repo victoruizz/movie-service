@@ -1,6 +1,8 @@
 # movie-service
 
-API REST em Java Spring Boot para gestão de filmes e atores, com dois profiles de execução (`default` e `prd`), documentação Swagger/OpenAPI e imagem Docker publicada no Docker Hub.
+API REST em Java com Spring Boot para gestão de filmes e atores, com persistência em **SQL Server** via Spring Data JPA.
+
+Check Point 2 — Microservices and Web Engineering (2º semestre/2026).
 
 ## Integrante
 
@@ -9,128 +11,249 @@ API REST em Java Spring Boot para gestão de filmes e atores, com dois profiles 
 ## Stack
 
 - Java 17
-- Spring Boot 4.0.3
-- Spring Data JPA
-- H2 em memória (profile `default`) / MySQL 8 (profile `prd`)
+- Spring Boot 4.0.3 (Web, Data JPA, Validation)
+- Microsoft SQL Server 2022 (driver `mssql-jdbc`)
 - springdoc-openapi (Swagger UI)
-- Docker
+- Docker / Docker Compose
+
+## Estrutura do projeto
+
+```
+movie-service
+├── db/schema.sql                         script do banco (cria banco, tabelas e dados de exemplo)
+├── docker-compose.yml                    SQL Server + inicialização do banco + API
+├── Dockerfile                            build multi-stage da API
+└── src/main/java/com/github/victoruizz/movies_service
+    ├── Application.java                  classe principal
+    ├── controllers/                      endpoints REST (MovieController, ActorController)
+    ├── model/                            entidades JPA (Movie -> tabela movies, Actor -> tabela actors)
+    ├── repository/                       repositórios Spring Data JPA
+    └── exception/                        tratamento de erros de validação (HTTP 400)
+```
 
 ## Pré-requisitos
 
-- Docker instalado e em execução.
+- Java 17 ou superior (para rodar com o Maven Wrapper).
+- Docker Desktop (para subir o SQL Server local).
 
-## 1. Download da imagem
-
-```bash
-docker pull vruizz/movie-service:latest
-```
-
-## 2. Execução
-
-### 2.1 Profile default (H2 em memória — não precisa de banco externo)
+## 1. Subir o SQL Server
 
 ```bash
-docker run --rm -p 8080:8080 vruizz/movie-service:latest
+docker compose up -d
 ```
 
-A aplicação sobe em http://localhost:8080 com o banco H2 em memória criado automaticamente.
+Esse comando:
 
-### 2.2 Profile prd (MySQL externo, sem criação automática de banco ou tabelas)
+1. sobe um **SQL Server 2022** no container `movies-sqlserver`, na porta `1433`;
+2. aguarda o banco ficar saudável e executa `db/schema.sql` (container `movies-sqlserver-init`), que cria o banco `movies`, as tabelas `movies` e `actors` e insere dados de exemplo.
+
+Para conferir se o script rodou:
 
 ```bash
-docker run --rm -p 8080:8080 \
-  -e SPRING_PROFILES_ACTIVE=prd \
-  -e DB_URL="jdbc:mysql://HOST:3306/NOME_DO_BANCO?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
-  -e DB_USER=usuario \
-  -e DB_PASSWORD=senha \
-  vruizz/movie-service:latest
+docker logs movies-sqlserver-init
 ```
 
-No Windows PowerShell, use crase (`` ` ``) no lugar de `\`.
+### Dados de conexão do banco local
 
-Quando o MySQL estiver no host e a aplicação em container, use `host.docker.internal` como HOST.
+| Item | Valor |
+|---|---|
+| Servidor | `localhost` |
+| Porta | `1433` |
+| Banco | `movies` |
+| Usuário | `sa` |
+| Senha | `Movies_Cp2_2026` |
+| JDBC URL | `jdbc:sqlserver://localhost:1433;databaseName=movies;encrypt=true;trustServerCertificate=true` |
 
-No profile `prd` a aplicação **não cria** o banco nem as tabelas: o schema precisa existir previamente (ver seção 3.1).
+Esses dados também servem para conectar por um cliente SQL (Azure Data Studio, DBeaver, SSMS), marcando a opção de confiar no certificado do servidor.
 
-## 3. Variáveis de ambiente
+## 2. Executar a aplicação
 
-| Variável | Obrigatória | Descrição | Exemplo |
-|---|---|---|---|
-| `SPRING_PROFILES_ACTIVE` | Não (default: `default`) | Profile Spring ativo | `prd` |
-| `DB_URL` | Sim no profile `prd` | JDBC URL do MySQL | `jdbc:mysql://host.docker.internal:3306/movies?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC` |
-| `DB_USER` | Sim no profile `prd` | Usuário do banco | `root` |
-| `DB_PASSWORD` | Sim no profile `prd` | Senha do banco | `root_pwd` |
+### 2.1 Com o Maven Wrapper (SQL Server do passo 1)
 
-No profile `default` nenhuma variável de ambiente é necessária.
-
-### 3.1 Preparação do banco para o profile prd
-
-Suba um MySQL e crie o banco e as tabelas antes de executar a aplicação:
+Linux / macOS / Git Bash:
 
 ```bash
-docker run -d --name mysql-movies \
-  -e MYSQL_ROOT_PASSWORD=root_pwd \
-  -e MYSQL_DATABASE=movies \
-  -p 3306:3306 \
-  mysql:8.0
+./mvnw spring-boot:run
 ```
+
+Windows (PowerShell ou CMD):
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Ou gerando o JAR:
+
+```bash
+./mvnw clean package
+java -jar target/movies-service-0.0.1-SNAPSHOT.jar
+```
+
+A API sobe em **http://localhost:8080**.
+
+### 2.2 Tudo em Docker (SQL Server + API)
+
+```bash
+docker compose --profile app up -d --build
+```
+
+A API sobe no container `movies-api`, em **http://localhost:8080**, já apontando para o SQL Server do compose.
+
+Para parar tudo:
+
+```bash
+docker compose --profile app down
+```
+
+Para apagar também os dados do banco, acrescente `-v`.
+
+## 3. Configurar a conexão com o SQL Server
+
+A conexão fica em `src/main/resources/application.properties` e pode ser trocada por variáveis de ambiente, sem alterar o código:
+
+| Variável | Descrição | Valor padrão |
+|---|---|---|
+| `DB_URL` | JDBC URL do SQL Server | `jdbc:sqlserver://localhost:1433;databaseName=movies;encrypt=true;trustServerCertificate=true` |
+| `DB_USER` | Usuário do banco | `sa` |
+| `DB_PASSWORD` | Senha do banco | `Movies_Cp2_2026` |
+| `DDL_AUTO` | Estratégia do Hibernate para o schema | `update` |
+| `SERVER_PORT` | Porta HTTP da API | `8080` |
+
+Formato da URL:
+
+```
+jdbc:sqlserver://HOST:PORTA;databaseName=NOME_DO_BANCO;encrypt=true;trustServerCertificate=true
+```
+
+### 3.1 Usando outro SQL Server (remoto ou o banco disponibilizado)
+
+1. Crie as tabelas executando `db/schema.sql` no servidor (ou deixe `DDL_AUTO=update`, que cria as tabelas `movies` e `actors` automaticamente se não existirem; o banco em si precisa existir).
+2. Informe as variáveis e execute a aplicação.
+
+PowerShell:
+
+```powershell
+$env:DB_URL="jdbc:sqlserver://SERVIDOR:1433;databaseName=BANCO;encrypt=true;trustServerCertificate=true"
+$env:DB_USER="usuario"
+$env:DB_PASSWORD="senha"
+.\mvnw.cmd spring-boot:run
+```
+
+Linux / macOS / Git Bash:
+
+```bash
+DB_URL="jdbc:sqlserver://SERVIDOR:1433;databaseName=BANCO;encrypt=true;trustServerCertificate=true" \
+DB_USER=usuario DB_PASSWORD=senha ./mvnw spring-boot:run
+```
+
+Para Azure SQL, use `encrypt=true;trustServerCertificate=false;hostNameInCertificate=*.database.windows.net`.
+
+### 3.2 Tabelas
 
 ```sql
 CREATE TABLE movies (
-  id BIGINT NOT NULL AUTO_INCREMENT,
-  name VARCHAR(100) NOT NULL,
-  genre VARCHAR(50) NOT NULL,
-  release_year INT NOT NULL,
-  rating DOUBLE,
-  PRIMARY KEY (id)
+    id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    genre VARCHAR(50) NOT NULL,
+    release_year INT NOT NULL,
+    rating FLOAT NULL
 );
 
 CREATE TABLE actors (
-  id BIGINT NOT NULL AUTO_INCREMENT,
-  name VARCHAR(100) NOT NULL,
-  birth_year INT,
-  nationality VARCHAR(50),
-  PRIMARY KEY (id)
+    id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    birth_year INT NULL,
+    nationality VARCHAR(50) NULL
 );
 ```
 
-Exemplo aplicando o schema pelo container do MySQL:
+## 4. Endpoints
 
-```bash
-docker exec -i mysql-movies mysql -uroot -proot_pwd movies < schema.sql
-```
+| Método | Rota | Descrição | Sucesso | Erros |
+|---|---|---|---|---|
+| GET | `/movie` | Lista todos os filmes | 200 | |
+| GET | `/movie/{id}` | Busca um filme por id | 200 | 404 |
+| GET | `/movie/genre/{genre}` | Lista filmes de um gênero (sem diferenciar maiúsculas) | 200 | |
+| POST | `/movie` | Cria um filme | 201 | 400 |
+| PUT | `/movie/{id}` | Altera um filme | 200 | 400, 404 |
+| DELETE | `/movie/{id}` | Exclui um filme | 204 | 404 |
+| GET | `/actor` | Lista todos os atores | 200 | |
+| GET | `/actor/{id}` | Busca um ator por id | 200 | 404 |
+| GET | `/actor/nationality/{nationality}` | Lista atores de uma nacionalidade | 200 | |
+| POST | `/actor` | Cria um ator | 201 | 400 |
+| PUT | `/actor/{id}` | Altera um ator | 200 | 400, 404 |
+| DELETE | `/actor/{id}` | Exclui um ator | 204 | 404 |
 
-## 4. Swagger / OpenAPI
+Campos de filme: `name` (obrigatório, até 100), `genre` (obrigatório, até 50), `releaseYear` (obrigatório), `rating` (0 a 10, opcional).
+Campos de ator: `name` (obrigatório, até 100), `birthYear` (opcional), `nationality` (até 50, opcional).
 
-Após subir o container, acesse:
+### Swagger / OpenAPI
 
 - Swagger UI: **http://localhost:8080/swagger-ui.html**
 - OpenAPI JSON: **http://localhost:8080/v3/api-docs**
 
-## 5. Endpoints
+Pelo Swagger UI é possível testar todos os endpoints direto no navegador.
 
-| Método | Rota | Descrição |
-|---|---|---|
-| GET | `/movie` | Lista todos os filmes |
-| GET | `/movie/{id}` | Busca um filme por id |
-| POST | `/movie` | Cria um filme |
-| PUT | `/movie/{id}` | Atualiza um filme |
-| DELETE | `/movie/{id}` | Remove um filme |
-| GET | `/actor` | Lista todos os atores |
-| GET | `/actor/{id}` | Busca um ator por id |
-| POST | `/actor` | Cria um ator |
-| PUT | `/actor/{id}` | Atualiza um ator |
-| DELETE | `/actor/{id}` | Remove um ator |
+## 5. Roteiro de teste
 
-Exemplo de criação:
+Os exemplos usam `curl` (Git Bash, Linux, macOS ou CMD). No PowerShell, o equivalente é:
 
-```bash
-curl -X POST http://localhost:8080/movie \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Interstellar","genre":"Sci-Fi","releaseYear":2014,"rating":8.7}'
+```powershell
+Invoke-RestMethod http://localhost:8080/movie
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/movie -ContentType "application/json" -Body '{"name":"Tropa de Elite","genre":"Action","releaseYear":2007,"rating":8.0}'
+Invoke-RestMethod -Method Delete -Uri http://localhost:8080/movie/5
 ```
 
-## 6. Repositórios
+Consultar os dados de exemplo:
 
-- **GitHub:** https://github.com/victoruizz/movie-service
-- **Docker Hub:** https://hub.docker.com/r/vruizz/movie-service
+```bash
+curl http://localhost:8080/movie
+curl http://localhost:8080/movie/1
+curl http://localhost:8080/movie/genre/sci-fi
+curl http://localhost:8080/actor/nationality/brazilian
+```
+
+Inserir:
+
+```bash
+curl -X POST http://localhost:8080/movie -H "Content-Type: application/json" -d "{\"name\":\"Tropa de Elite\",\"genre\":\"Action\",\"releaseYear\":2007,\"rating\":8.0}"
+curl -X POST http://localhost:8080/actor -H "Content-Type: application/json" -d "{\"name\":\"Fernanda Montenegro\",\"birthYear\":1929,\"nationality\":\"Brazilian\"}"
+```
+
+Alterar (use o `id` retornado na inserção):
+
+```bash
+curl -X PUT http://localhost:8080/movie/5 -H "Content-Type: application/json" -d "{\"name\":\"Tropa de Elite\",\"genre\":\"Action\",\"releaseYear\":2007,\"rating\":8.1}"
+```
+
+Excluir:
+
+```bash
+curl -X DELETE http://localhost:8080/movie/5
+```
+
+Validação (retorna 400 com os campos inválidos):
+
+```bash
+curl -X POST http://localhost:8080/movie -H "Content-Type: application/json" -d "{\"genre\":\"Drama\"}"
+```
+
+### Conferir no SQL Server
+
+```bash
+docker exec movies-sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Movies_Cp2_2026 -C -d movies -Q "SELECT * FROM movies; SELECT * FROM actors"
+```
+
+No Git Bash, prefixe o comando com `MSYS_NO_PATHCONV=1`.
+
+## 6. Testes automatizados
+
+```bash
+./mvnw test
+```
+
+Os testes usam um banco H2 em memória em modo de compatibilidade com SQL Server (`src/test/resources/application.properties`), para não depender do servidor estar no ar. A aplicação em execução usa somente o SQL Server.
+
+## 7. Repositório
+
+- GitHub: https://github.com/victoruizz/movie-service
